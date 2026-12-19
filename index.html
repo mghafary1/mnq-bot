@@ -11,6 +11,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa6b1);--line:light-dark(#e3e7eb,#262d35);--card:light-dark(#f5f7f9,#171d23);--slab:#ffd84a;--slabink:#101418;--win:light-dark(#11804a,#4fd18b);--loss:light-dark(#c2361f,#ff7a62);--warn:light-dark(#9a6a00,#ffd84a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
 pre,.scroll{overflow-x:auto}
 main{max-width:1240px;margin:0 auto;padding:0 20px 48px}
@@ -242,7 +243,8 @@ function drawNow(st, live) {
   $("sess").textContent = st ? sessName + " · updated " + fmtT.format(new Date(st.ts)) : sessName;
   const su = st?.setup;
   const steps = su?.model === "asia" ? ["Sweep", "5m close back", "Entry"] : ["Sweep", "5m break", "Entry gap", "Order placed"];
-  if (!st) { $("headline").textContent = live ? "No message from the bot yet" : "Waiting for the bot"; $("note").textContent = ""; $("steps").innerHTML = ""; }
+  if (st && st.session === "closed") { $("headline").textContent = "Market closed"; $("note").textContent = su?.note || "The bot is waiting for the next session."; $("steps").innerHTML = ""; }
+  else if (!st) { $("headline").textContent = live ? "No message from the bot yet" : "Waiting for the bot"; $("note").textContent = ""; $("steps").innerHTML = ""; }
   else if (!su || su.step == null || su.step < 1) { $("headline").textContent = "Watching for a setup"; $("note").textContent = su?.note || ""; $("steps").innerHTML = steps.map(s => `<span>${esc(s)}</span>`).join(""); }
   else {
     $("headline").textContent = "Setup forming: " + (su.dir === "long" ? "long" : "short");
