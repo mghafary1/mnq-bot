@@ -122,6 +122,13 @@ footer{color:var(--mute);font-size:14px;padding-top:20px}
   </div>
 </section>
 
+<section aria-label="Backtest trades to review" id="review" hidden>
+  <h2>Backtest trades to review</h2>
+  <p class="sub" id="reviewAbout">These come from the backtest, not live trading, and they don't count in the results above. Open each one on your chart and see if you would have taken it.</p>
+  <div class="scroll"><table class="stack" id="rtrades"><thead><tr><th>When (Chicago)</th><th>Test</th><th>Side</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Result</th><th>Why the bot took it</th></tr></thead><tbody></tbody></table></div>
+  <ul class="sub" id="reviewNotes"></ul>
+</section>
+
 <footer id="foot">The bot runs on TradingView and sends each event here. This page only shows what it sends.</footer>
 </main>
 
@@ -339,6 +346,33 @@ async function refresh() {
 $("filters").addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (b) { FILTER = b.dataset.f; render(); } });
 const ro = new ResizeObserver(() => STATE && drawCurve(stats(build(STATE.ev).trades).curve)); ro.observe($("curve"));
 addEventListener("claude:export", e => { if (!STATE) return; e.detail.setRows("#trades", build(STATE.ev).trades.map(t => ({ When: t.t.toISOString(), Session: t.session, Side: t.dir, Entry: t.entry, Stop: t.stop, Target: t.target, Exit: t.exit ?? "", Result: t.pnl ?? "", Why: t.reason }))); });
+
+// ── backtest trades to review (separate file, never mixed with live trades)
+const fmtRD = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const t12 = hm => { const [h, m] = String(hm || "").split(":").map(Number); if (isNaN(h)) return ""; return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+async function loadReview() {
+  try {
+    const r = await fetch("ny-review-trades.json", { cache: "no-store" });
+    if (!r.ok) return;
+    const d = await r.json();
+    const rows = [];
+    for (const t of d.trades || []) {
+      const same = rows.find(x => x.date === t.date && x.time === t.time && x.entry === t.entry && x.dir === t.dir);
+      if (same) { same.tests.push(t.test); continue; }
+      rows.push({ ...t, tests: [t.test] });
+    }
+    rows.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    $("rtrades").tBodies[0].innerHTML = rows.map(t => {
+      const day = fmtRD.format(new Date(t.date + "T12:00:00Z"));
+      const res = t.pnl == null ? "" : `<b class="${t.pnl > 0 ? "bull" : "bear"}">${esc(signed(t.pnl))}</b><br><span class="sub">${esc(t.how || "")}</span>`;
+      const stop = t.stop == null ? `<span class="sub">not recorded</span>` : esc(px(t.stop)) + (t.stop_points ? `<br><span class="sub">${esc(t.stop_points)} pts</span>` : "");
+      return `<tr><td>${esc(day)}<br><span class="sub">${esc(t12(t.time))} · ${esc(SESS[t.session]?.name || t.session)}</span></td><td>${esc(t.tests.join(", "))}</td><td class="${t.dir === "long" ? "bull" : "bear"}"><b>${t.dir === "long" ? "Long" : "Short"}</b></td><td>${esc(px(t.entry))}</td><td>${stop}</td><td>${esc(px(t.exit))}<br><span class="sub">${esc(t12(t.exit_time))}</span></td><td>${res}</td><td class="why">${esc(t.why)}${t.fvg_tf ? `<br><span class="sub">Entry gap on ${esc(t.fvg_tf)}</span>` : ""}</td></tr>`;
+    }).join("");
+    $("reviewNotes").innerHTML = [`Tests: ${Object.entries(d.tests || {}).map(([k, v]) => k + " chart " + v).join("; ")}.`, ...(d.notes || []), "A trade that showed in two tests is listed once."].map(n => `<li>${esc(n)}</li>`).join("");
+    $("review").hidden = false;
+  } catch (e) { /* no review file: keep the section hidden */ }
+}
+loadReview();
 refresh();
 if (!SAMPLE && CONFIG.supabaseUrl) setInterval(refresh, CONFIG.refreshSec * 1000);
 }
