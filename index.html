@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MNQ bot</title>
+<meta name="claude:search" content="A one-screen dashboard that follows a paper-trading futures bot. It shows what the bot is watching right now, the day's risk limits, every paper trade with its entry, stop and target, and results over time with an equity curve. Similar to a trading journal or a broker's account summary page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa6b1);--line:light-dark(#e3e7eb,#262d35);--card:light-dark(#f5f7f9,#171d23);--slab:#ffd84a;--slabink:#101418;--win:light-dark(#11804a,#4fd18b);--loss:light-dark(#c2361f,#ff7a62);--warn:light-dark(#9a6a00,#ffd84a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}
+main{max-width:1240px;margin:0 auto;padding:0 20px 48px}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;padding:22px 0 14px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;margin:0;font-weight:800}
+h2{font-size:22px;line-height:1.2;margin:0 0 14px;font-weight:800}
+.sub{color:var(--mute);font-size:15px}
+.sample{display:inline-block;background:var(--slab);color:var(--slabink);font-weight:700;font-size:13px;padding:3px 10px;border-radius:4px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--win);margin-right:6px}
+.dot.off{background:var(--mute)}
+section{padding:28px 0;border-bottom:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.state{background:var(--slab);color:var(--slabink);border-radius:6px;padding:22px 24px}
+.state .big{font-size:clamp(28px,4vw,40px);font-weight:800;line-height:1.08;margin:4px 0 8px}
+.state .lbl{font-size:14px;font-weight:600;opacity:.75}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.steps span{border:2px solid var(--slabink);border-radius:20px;padding:4px 12px;font-size:14px;font-weight:700;opacity:.35}
+.steps span.done{opacity:1;background:var(--slabink);color:var(--slab)}
+.steps span.now{opacity:1}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px}
+.chip b{display:block;font-size:18px}
+.chip small{color:var(--mute);font-size:13px}
+.bull{color:var(--win)}.bear{color:var(--loss)}
+.ladder{position:relative;height:340px;border-left:2px solid var(--line);margin-left:8px}
+.lv{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;transform:translateY(-50%);font-size:14px}
+.lv i{flex:none;width:18px;height:2px;background:var(--mute)}
+.lv .p{font-weight:700;font-variant-numeric:tabular-nums}
+.lv .n{color:var(--mute)}
+.lv.gone .n,.lv.gone .p{text-decoration:line-through;opacity:.5}
+.lv.px i{width:36px;height:3px;background:var(--ink)}
+.lv.px .p{background:var(--ink);color:var(--bg);padding:1px 8px;border-radius:4px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.box .k{color:var(--mute);font-size:14px;font-weight:600}
+.box .v{font-size:30px;font-weight:800;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums}
+.bar{height:10px;background:var(--line);border-radius:5px;margin-top:10px;overflow:hidden}
+.bar div{height:100%;background:var(--ink);border-radius:5px}
+.pips{display:flex;gap:6px;margin-top:8px}
+.pips i{width:22px;height:22px;border-radius:50%;border:2px solid var(--mute)}
+.pips i.w{background:var(--win);border-color:var(--win)}
+.pips i.l{background:var(--loss);border-color:var(--loss)}
+.verdict{font-size:18px;font-weight:800;margin-top:16px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--mute);font-weight:600;font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.why{color:var(--mute);font-size:14px;max-width:340px}
+.res{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;margin-top:20px}
+@media(max-width:820px){.res{grid-template-columns:minmax(0,1fr)}}
+svg text{fill:var(--mute);font:12px Manrope,sans-serif}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;margin:10px 0;font-size:14px}
+.row .t{height:14px;border-radius:3px}
+.row .n{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:600 15px Manrope,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--slab);outline-offset:2px}
+footer{color:var(--mute);font-size:14px;padding-top:20px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>MNQ bot</h1>
+    <div class="sub">ICT 2022 model (New York) and Asia sweep. Paper trading, 1 MNQ.</div>
+  </div>
+  <div class="sub"><span id="conn"><span class="dot off"></span>Loading</span> <span id="badge" class="sample" hidden>Sample data, not real trades</span></div>
+</header>
+
+<section class="hero" aria-label="Right now">
+  <div>
+    <div class="state">
+      <div class="lbl" id="sess">Session</div>
+      <div class="big" id="headline">Waiting for the bot</div>
+      <div id="note"></div>
+      <div class="steps" id="steps"></div>
+    </div>
+    <div class="chips" id="bias"></div>
+  </div>
+  <div>
+    <h2>Levels it's watching</h2>
+    <div class="ladder" id="ladder"></div>
+  </div>
+</section>
+
+<section aria-label="Today">
+  <h2 id="todayTitle">Today's limits</h2>
+  <div class="grid4" id="today"></div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<section aria-label="Trades">
+  <h2>Paper trades</h2>
+  <div class="filters" id="filters"></div>
+  <div class="scroll"><table class="stack" id="trades"><thead><tr><th>When</th><th>Session</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>Exit</th><th>Result</th><th>Why it took it</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-label="Results">
+  <h2>Results so far</h2>
+  <div class="grid4" id="stats"></div>
+  <div class="res">
+    <div class="box"><div class="k">Account balance after each trade</div><svg id="curve" width="100%" height="220" role="img" aria-label="Equity curve"></svg></div>
+    <div class="box"><div class="k">Net by session</div><div id="bysess"></div></div>
+  </div>
+</section>
+
+<footer id="foot">The bot runs on TradingView and sends each event here. This page only shows what it sends.</footer>
+</main>
+
+<script>
+{
+// ── settings: fill these in when the receiver is live; empty = sample data
+const SAMPLE = /[?&]sample\b/.test(location.search) || !/github\.io$/.test(location.hostname);
+const CONFIG = { supabaseUrl: "https://mrysnanvyghmjlfbyhpr.supabase.co", supabaseKey: "sb_publishable_HyqSwykjYOG536qen6KasA_JogsR9T5", refreshSec: 15 };
+const TZ = "America/Chicago", PT = 2, START = 10000, DAY_LOSS = 500, MAX_LOSSES = 2;
+const SESS = { asia: { name: "Asia", max: 2 }, am: { name: "NY morning", max: 2 }, pm: { name: "NY afternoon", max: 1 } };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = id => document.getElementById(id);
+const fmtT = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+const fmtD = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
+const money = v => (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const signed = v => (v > 0 ? "+" : "") + money(v);
+const px = v => v == null || isNaN(v) ? "" : Number(v).toFixed(2);
+
+// futures trading day starts 5 PM Chicago: shift by 7 hours, then take the Chicago date
+const dayKey = d => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(+d + 7 * 3600e3));
+
+// ── sample events (made up, only to show the layout)
+function sample() {
+  const now = Date.now(), H = 3600e3, D = 24 * H, ev = [];
+  const t = (daysAgo, hoursAfter5pm) => {
+    const k = dayKey(now - daysAgo * D); // trading day key
+    const base = new Date(k + "T00:00:00Z"); // midnight UTC of that date
+    // 5 PM Chicago of the day before = 23:00 UTC prior day (CST)
+    return new Date(+base - D + 23 * H + hoursAfter5pm * H);
+  };
+  const T = [
+    [8, 3.2, "asia", "short", 21510.25, 21518.25, 21460.25, "target", "Swept Asia high, 5m closed back under it"],
+    [8, 17.1, "am", "short", 21488.5, 21512.0, 21431.0, "stop", "Took buy stops above the 8:30 open, broke 5m low, filled in a 3m gap"],
+    [7, 4.0, "asia", "long", 21402.0, 21394.0, 21452.0, "stop", "Tapped equal lows, 5m closed back above"],
+    [7, 4.9, "asia", "long", 21398.5, 21390.5, 21448.5, "target", "Swept the Asia low a second time, closed back above"],
+    [6, 17.6, "am", "long", 21455.25, 21436.0, 21498.75, "target", "Took sell stops under previous day low, broke 5m high, 5m gap entry"],
+    [5, 3.6, "asia", "short", 21560.0, 21568.0, 21510.0, "stop", "Swept equal highs, closed back under"],
+    [5, 21.4, "pm", "short", 21541.5, 21559.0, 21507.25, "target", "Afternoon run on lunch high, broke 5m low, 2m gap entry"],
+    [4, 2.8, "asia", "long", 21477.75, 21469.75, 21527.75, "target", "Swept Asia low, 5m closed back above"],
+    [1, 17.3, "am", "short", 21612.0, 21629.5, 21571.0, "target", "Took buy stops above previous day high, broke 5m low, 4m gap entry"],
+    [0, 3.4, "asia", "short", 21655.5, 21663.5, 21605.5, "stop", "Swept Asia high, 5m closed back under"],
+  ];
+  T.forEach(([d, h, s, dir, e, st, tg, how, why], i) => {
+    const id = "S" + (i + 1), te = t(d, h), tx = new Date(+te + (how === "target" ? 50 : 22) * 60e3);
+    ev.push({ ts: te.toISOString(), type: "entry", id, session: s, dir, entry: e, stop: st, target: tg, reason: why });
+    ev.push({ ts: tx.toISOString(), type: "exit", id, exit: how === "target" ? tg : st, how });
+  });
+  ev.push({ ts: new Date(now - 90e3).toISOString(), type: "status", session: "asia", price: 21641.25,
+    bias: { daily: "bear", h1: "bear" },
+    setup: { model: "asia", dir: "short", step: 1, note: "Price swept the Asia high. Waiting for a 5 minute candle to close back under it." },
+    levels: [
+      { n: "Previous day high", p: 21688.0 }, { n: "Asia high", p: 21661.75, gone: true },
+      { n: "15m swing high", p: 21652.5 }, { n: "Asia low", p: 21598.25 },
+      { n: "Equal lows", p: 21580.0 }, { n: "Previous day low", p: 21541.0 }
+    ] });
+  return ev;
+}
+
+async function load() {
+  if (SAMPLE || !CONFIG.supabaseUrl) return { ev: sample(), live: false };
+  const r = await fetch(CONFIG.supabaseUrl + "/rest/v1/bot_events?select=ts,type,payload&order=ts.asc&limit=5000",
+    { headers: { apikey: CONFIG.supabaseKey } });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const rows = await r.json();
+  return { ev: rows.filter(x => !(x.payload && x.payload.test)).map(x => ({ ...(x.payload || {}), ts: x.ts, type: x.type })), live: true };
+}
+
+// ── turn events into trades
+function build(ev) {
+  const open = {}, trades = [];
+  let status = null;
+  for (const e of ev) {
+    if (e.type === "status") status = e;
+    else if (e.type === "entry") { const t = { ...e, t: new Date(e.ts) }; open[e.id] = t; trades.push(t); }
+    else if (e.type === "exit" && open[e.id]) {
+      const t = open[e.id]; t.exit = +e.exit; t.how = e.how; t.tx = new Date(e.ts);
+      const pts = (t.dir === "long" ? 1 : -1) * (t.exit - t.entry);
+      t.pts = pts; t.pnl = pts * PT * (t.qty || 1); t.r = pts / Math.abs(t.entry - t.stop);
+      delete open[e.id];
+    }
+  }
+  return { status, trades };
+}
+
+function today(trades, now) {
+  const k = dayKey(now), list = trades.filter(t => dayKey(t.t) === k);
+  const closed = list.filter(t => t.pnl != null);
+  const lossUsd = closed.filter(t => t.pnl < 0).reduce((a, t) => a - t.pnl, 0);
+  const losses = closed.filter(t => t.pnl < 0).length;
+  const net = closed.reduce((a, t) => a + t.pnl, 0);
+  const per = {};
+  for (const s in SESS) {
+    const ts = list.filter(t => t.session === s);
+    const wonEarly = (s === "asia" || s === "am") && ts.some(t => t.pnl > 0);
+    per[s] = { used: ts.length, ts, done: ts.length >= SESS[s].max || wonEarly, why: wonEarly ? "won, session done" : ts.length >= SESS[s].max ? "max trades" : "" };
+  }
+  let stop = "";
+  if (losses >= MAX_LOSSES) stop = "Two losses today. Done for the day.";
+  else if (lossUsd >= DAY_LOSS) stop = "Daily loss limit reached. Done for the day.";
+  return { list, lossUsd, losses, net, per, stop };
+}
+
+function stats(trades) {
+  const c = trades.filter(t => t.pnl != null);
+  const wins = c.filter(t => t.pnl > 0), net = c.reduce((a, t) => a + t.pnl, 0);
+  const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -c.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+  let bal = START, peak = START, dd = 0; const curve = [{ x: 0, y: START }];
+  c.forEach((t, i) => { bal += t.pnl; peak = Math.max(peak, bal); dd = Math.max(dd, peak - bal); curve.push({ x: i + 1, y: bal }); });
+  const by = Object.keys(SESS).map(s => ({ s, net: c.filter(t => t.session === s).reduce((a, t) => a + t.pnl, 0), n: c.filter(t => t.session === s).length }));
+  return { n: c.length, wr: c.length ? wins.length / c.length : 0, net, pf: gl ? gw / gl : null, dd, curve, by, bal };
+}
+
+// ── draw
+let STATE = null, FILTER = "all";
+
+function drawNow(st, live) {
+  const sessName = st ? (SESS[st.session]?.name || "Market closed") : "No update yet";
+  $("sess").textContent = st ? sessName + " · updated " + fmtT.format(new Date(st.ts)) : sessName;
+  const su = st?.setup;
+  const steps = su?.model === "asia" ? ["Sweep", "5m close back", "Entry"] : ["Sweep", "5m break", "Entry gap", "Order placed"];
+  if (!st) { $("headline").textContent = live ? "No message from the bot yet" : "Waiting for the bot"; $("note").textContent = ""; $("steps").innerHTML = ""; }
+  else if (!su || su.step == null || su.step < 1) { $("headline").textContent = "Watching for a setup"; $("note").textContent = su?.note || ""; $("steps").innerHTML = steps.map(s => `<span>${esc(s)}</span>`).join(""); }
+  else {
+    $("headline").textContent = "Setup forming: " + (su.dir === "long" ? "long" : "short");
+    $("note").textContent = su.note || "";
+    $("steps").innerHTML = steps.map((s, i) => `<span class="${i < su.step ? "done" : i === su.step ? "now" : ""}">${esc(s)}</span>`).join("");
+  }
+  const b = st?.bias || {}, word = v => v === "bull" ? "Bullish" : v === "bear" ? "Bearish" : "Unclear", cls = v => v === "bull" ? "bull" : v === "bear" ? "bear" : "";
+  const ny = b.daily && b.daily === b.h1 ? (b.daily === "bull" ? "Longs only" : "Shorts only") : "No NY trades";
+  $("bias").innerHTML = [["Daily bias", word(b.daily), cls(b.daily)], ["1 hour bias", word(b.h1), cls(b.h1)], ["New York today", ny, ""]]
+    .map(([k, v, c]) => `<div class="chip"><small>${esc(k)}</small><b class="${c}">${esc(v)}</b></div>`).join("");
+  drawLadder(st);
+}
+
+function drawLadder(st) {
+  const L = (st?.levels || []).filter(l => isFinite(l.p)).map(l => ({ ...l, p: +l.p }));
+  if (st && isFinite(st.price)) L.push({ n: "Price now", p: +st.price, px: true });
+  if (!L.length) { $("ladder").innerHTML = `<div class="sub" style="padding-left:14px">No levels yet.</div>`; return; }
+  const hi = Math.max(...L.map(l => l.p)), lo = Math.min(...L.map(l => l.p)), span = hi - lo || 1;
+  L.sort((a, b) => b.p - a.p);
+  // keep labels apart: at least 7% of the height
+  let last = -99; const pos = L.map(l => { let y = 5 + (hi - l.p) / span * 90; if (y - last < 7) y = last + 7; last = y; return y; });
+  $("ladder").innerHTML = L.map((l, i) => `<div class="lv ${l.px ? "px" : ""} ${l.gone ? "gone" : ""}" style="top:${Math.min(pos[i], 100)}%"><i></i><span class="p">${px(l.p)}</span><span class="n">${esc(l.n)}${l.gone ? " (taken)" : ""}</span></div>`).join("");
+}
+
+function drawToday(tdy) {
+  $("todayTitle").textContent = "Today's limits · " + fmtD.format(new Date(Date.now() + 7 * 3600e3));
+  const pct = Math.min(100, tdy.lossUsd / DAY_LOSS * 100);
+  const pips = (s) => { const p = tdy.per[s]; let h = ""; for (let i = 0; i < SESS[s].max; i++) { const t = p.ts[i]; h += `<i class="${t ? (t.pnl > 0 ? "w" : t.pnl < 0 ? "l" : "") : ""}" title="${t ? "trade " + (i + 1) : "open"}"></i>`; } return h; };
+  const box = (k, v, extra = "") => `<div class="box"><div class="k">${esc(k)}</div><div class="v">${v}</div>${extra}</div>`;
+  $("today").innerHTML =
+    box("Loss used of $500", esc(money(tdy.lossUsd)), `<div class="bar"><div style="width:${pct}%"></div></div>`) +
+    box("Losing trades (stop at 2)", `${tdy.losses} of ${MAX_LOSSES}`) +
+    Object.keys(SESS).map(s => box(SESS[s].name + " trades", `${tdy.per[s].used} of ${SESS[s].max}`, `<div class="pips">${pips(s)}</div>${tdy.per[s].done ? `<div class="sub">${esc(tdy.per[s].why)}</div>` : ""}`)).join("") +
+    box("Net today", `<span class="${tdy.net > 0 ? "bull" : tdy.net < 0 ? "bear" : ""}">${esc(signed(tdy.net))}</span>`);
+  $("verdict").innerHTML = tdy.stop ? `<span class="bear">${esc(tdy.stop)}</span>` : `<span class="bull">OK to trade.</span> <span class="sub">Room left before the $500 limit: ${esc(money(DAY_LOSS - tdy.lossUsd))}</span>`;
+}
+
+function drawTrades(trades) {
+  const f = [["all", "All"], ["asia", "Asia"], ["am", "NY morning"], ["pm", "NY afternoon"]];
+  $("filters").innerHTML = f.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${FILTER === k}">${esc(n)}</button>`).join("");
+  const rows = trades.filter(t => FILTER === "all" || t.session === FILTER).slice().reverse();
+  $("trades").tBodies[0].innerHTML = rows.length ? rows.map(t => {
+    const res = t.pnl == null ? `<span class="sub">Open</span>` : `<b class="${t.pnl > 0 ? "bull" : "bear"}">${esc(signed(t.pnl))}</b><br><span class="sub">${esc((t.pts > 0 ? "+" : "") + t.pts.toFixed(2))} pts · ${esc((t.r > 0 ? "+" : "") + t.r.toFixed(1))}R${t.how ? " · " + esc(t.how) : ""}</span>`;
+    return `<tr><td>${esc(fmtD.format(t.t))}<br><span class="sub">${esc(fmtT.format(t.t))}</span></td><td>${esc(SESS[t.session]?.name || t.session)}</td><td class="${t.dir === "long" ? "bull" : "bear"}"><b>${t.dir === "long" ? "Long" : "Short"}</b></td><td>${px(t.entry)}</td><td>${px(t.stop)}</td><td>${px(t.target)}</td><td>${px(t.exit)}</td><td>${res}</td><td class="why">${esc(t.reason)}</td></tr>`;
+  }).join("") : `<tr><td colspan="9" class="sub">No trades yet.</td></tr>`;
+}
+
+function drawStats(s) {
+  const box = (k, v) => `<div class="box"><div class="k">${esc(k)}</div><div class="v">${v}</div></div>`;
+  $("stats").innerHTML =
+    box("Net result", `<span class="${s.net > 0 ? "bull" : s.net < 0 ? "bear" : ""}">${esc(signed(s.net))}</span>`) +
+    box("Win rate", s.n ? Math.round(s.wr * 100) + "%" : "–") +
+    box("Trades", String(s.n)) +
+    box("Biggest drop from a high", esc(money(s.dd))) +
+    box("Profit factor", s.pf == null ? "–" : s.pf.toFixed(2));
+  const m = Math.max(1, ...s.by.map(b => Math.abs(b.net)));
+  $("bysess").innerHTML = s.by.map(b => `<div class="row"><span>${esc(SESS[b.s].name)}</span><div class="t" style="width:${Math.abs(b.net) / m * 100}%;background:${b.net >= 0 ? "var(--win)" : "var(--loss)"}"></div><span class="n">${esc(signed(b.net))}</span></div><div class="sub" style="margin-top:-8px">${b.n} trade${b.n === 1 ? "" : "s"}</div>`).join("");
+  drawCurve(s.curve);
+}
+
+function drawCurve(c) {
+  const svg = $("curve"), W = svg.clientWidth || 600, Hh = 220, pl = 56, pr = 12, pt = 14, pb = 26;
+  if (c.length < 2) { svg.innerHTML = `<text x="${pl}" y="40">No closed trades yet.</text>`; return; }
+  const ys = c.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const X = i => pl + i / (c.length - 1) * (W - pl - pr), Y = v => pt + (hi - v) / span * (Hh - pt - pb);
+  const d = c.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.y).toFixed(1)).join("");
+  const last = c[c.length - 1].y;
+  svg.innerHTML =
+    `<line x1="${pl}" x2="${W - pr}" y1="${Y(START)}" y2="${Y(START)}" stroke="var(--line)" stroke-dasharray="4 4"/>` +
+    `<text x="4" y="${Y(hi) + 4}">${esc(money(hi))}</text><text x="4" y="${Y(lo) + 4}">${esc(money(lo))}</text>` +
+    `<text x="${pl}" y="${Hh - 6}">Start</text><text x="${W - pr}" y="${Hh - 6}" text-anchor="end">Trade ${c.length - 1}</text>` +
+    `<path d="${d}" fill="none" stroke="${last >= START ? "var(--win)" : "var(--loss)"}" stroke-width="2.5" stroke-linejoin="round"/>` +
+    `<circle cx="${X(c.length - 1)}" cy="${Y(last)}" r="4" fill="${last >= START ? "var(--win)" : "var(--loss)"}"/>`;
+}
+
+function render() {
+  if (!STATE) return;
+  const { status, trades } = build(STATE.ev);
+  drawNow(status, STATE.live);
+  drawToday(today(trades, Date.now()));
+  drawTrades(trades);
+  drawStats(stats(trades));
+  $("badge").hidden = STATE.live;
+  $("conn").innerHTML = STATE.live ? `<span class="dot"></span>Live from TradingView` : `<span class="dot off"></span>Not connected yet`;
+}
+
+async function refresh() {
+  try { STATE = await load(); render(); }
+  catch (e) { $("conn").innerHTML = `<span class="dot off"></span>Can't reach the bot right now`; }
+}
+
+$("filters").addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (b) { FILTER = b.dataset.f; render(); } });
+const ro = new ResizeObserver(() => STATE && drawCurve(stats(build(STATE.ev).trades).curve)); ro.observe($("curve"));
+addEventListener("claude:export", e => { if (!STATE) return; e.detail.setRows("#trades", build(STATE.ev).trades.map(t => ({ When: t.t.toISOString(), Session: t.session, Side: t.dir, Entry: t.entry, Stop: t.stop, Target: t.target, Exit: t.exit ?? "", Result: t.pnl ?? "", Why: t.reason }))); });
+refresh();
+if (!SAMPLE && CONFIG.supabaseUrl) setInterval(refresh, CONFIG.refreshSec * 1000);
+}
+</script>
+</body>
+</html>
