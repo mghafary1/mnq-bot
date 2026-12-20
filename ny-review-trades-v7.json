@@ -1,0 +1,125 @@
+{
+  "version": "v7 (Dec 20): weekly direction filter, hourly liquidity run, 15m displacement FVG, entry refined to a 5m/3m/1m FVG inside it",
+  "results": {
+    "1m": {
+      "dates": "Dec 6 - Dec 18, 2026",
+      "total": 330.5,
+      "ny_trades": 0,
+      "ny_setups_found": 2,
+      "note": "2 NY setups, neither limit order filled"
+    },
+    "5m": {
+      "dates": "Oct 25 - Dec 18, 2026",
+      "total": -489.5,
+      "ny_trades": 0,
+      "ny_setups_found": 3,
+      "note": "3 NY setups, none filled"
+    },
+    "15m": {
+      "dates": "Jun 30 - Dec 18, 2026",
+      "total": -697.5,
+      "ny_trades": 5,
+      "ny_total": 566.5
+    }
+  },
+  "v6_for_comparison": {
+    "1m": -277.5,
+    "5m": -620.0,
+    "15m": -1730.5,
+    "ny_trades": 9,
+    "ny_total_15m": -466.5
+  },
+  "skipped_against_weekly": [],
+  "skipped_note": "No complete setup went against the weekly direction in any of the 3 tests, so nothing was skipped.",
+  "notes": [
+    "Times are Chicago. All NY trades came from the 15m test; on a 15m chart the entry is the 15m FVG itself, so stops there are still wide (Jul 16: about 141 points).",
+    "Target is shown only for trades that hit it; stop only for trades that hit it (TradingView's trade list doesn't show the order levels)."
+  ],
+  "trades": [
+    {
+      "test": "15m",
+      "date": "2026-07-16",
+      "time": "09:45",
+      "session": "am",
+      "dir": "long",
+      "entry": 29398.0,
+      "stop": 29257.25,
+      "target": null,
+      "exit": 29257.25,
+      "exit_time": "12:30",
+      "how": "stop",
+      "pnl": -281.5,
+      "fvg_tf": "15m",
+      "weekly": "with (weekly up)",
+      "why": "Price took hourly sell-side liquidity, then displacement left a 15m FVG the other way; the bot entered at the FVG edge."
+    },
+    {
+      "test": "15m",
+      "date": "2026-08-26",
+      "time": "09:00",
+      "session": "am",
+      "dir": "long",
+      "entry": 29252.5,
+      "stop": null,
+      "target": null,
+      "exit": 29297.0,
+      "exit_time": "15:00",
+      "how": "session end",
+      "pnl": 89.0,
+      "fvg_tf": "15m",
+      "weekly": "no clear weekly direction",
+      "why": "Price took hourly sell-side liquidity, then displacement left a 15m FVG the other way; the bot entered at the FVG edge."
+    },
+    {
+      "test": "15m",
+      "date": "2026-10-13",
+      "time": "09:15",
+      "session": "am",
+      "dir": "long",
+      "entry": 30747.5,
+      "stop": null,
+      "target": null,
+      "exit": 30788.75,
+      "exit_time": "15:00",
+      "how": "session end",
+      "pnl": 82.5,
+      "fvg_tf": "15m",
+      "weekly": "no clear weekly direction",
+      "why": "Price took hourly sell-side liquidity, then displacement left a 15m FVG the other way; the bot entered at the FVG edge."
+    },
+    {
+      "test": "15m",
+      "date": "2026-10-23",
+      "time": "09:15",
+      "session": "am",
+      "dir": "long",
+      "entry": 29086.0,
+      "stop": null,
+      "target": 29278.75,
+      "exit": 29278.75,
+      "exit_time": "09:45",
+      "how": "target",
+      "pnl": 385.5,
+      "fvg_tf": "15m",
+      "weekly": "no clear weekly direction",
+      "why": "Price took hourly sell-side liquidity, then displacement left a 15m FVG the other way; the bot entered at the FVG edge."
+    },
+    {
+      "test": "15m",
+      "date": "2026-11-06",
+      "time": "09:45",
+      "session": "am",
+      "dir": "short",
+      "entry": 27181.25,
+      "stop": null,
+      "target": 27035.75,
+      "exit": 27035.75,
+      "exit_time": "11:30",
+      "how": "target",
+      "pnl": 291.0,
+      "fvg_tf": "15m",
+      "weekly": "no clear weekly direction",
+      "why": "Price took hourly buy-side liquidity, then displacement left a 15m FVG the other way; the bot entered at the FVG edge."
+    }
+  ]
+}

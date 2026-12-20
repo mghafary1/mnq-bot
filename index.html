@@ -18,6 +18,8 @@ main{max-width:1240px;margin:0 auto;padding:0 20px 48px}
 header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;padding:22px 0 14px;border-bottom:1px solid var(--line)}
 h1{font-size:clamp(32px,5vw,44px);line-height:1.05;margin:0;font-weight:800}
 h2{font-size:22px;line-height:1.2;margin:0 0 14px;font-weight:800}
+h3{font-size:18px;line-height:1.25;margin:26px 0 6px;font-weight:800}
+tr.skip td{opacity:.6}
 .sub{color:var(--mute);font-size:15px}
 .sample{display:inline-block;background:var(--slab);color:var(--slabink);font-weight:700;font-size:13px;padding:3px 10px;border-radius:4px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--win);margin-right:6px}
@@ -124,9 +126,8 @@ footer{color:var(--mute);font-size:14px;padding-top:20px}
 
 <section aria-label="Backtest trades to review" id="review" hidden>
   <h2>Backtest trades to review</h2>
-  <p class="sub" id="reviewAbout">These come from the backtest, not live trading, and they don't count in the results above. Open each one on your chart and see if you would have taken it.</p>
-  <div class="scroll"><table class="stack" id="rtrades"><thead><tr><th>When (Chicago)</th><th>Test</th><th>Side</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Result</th><th>Why the bot took it</th></tr></thead><tbody></tbody></table></div>
-  <ul class="sub" id="reviewNotes"></ul>
+  <p class="sub" id="reviewAbout">These come from the backtest, not live trading, and they don't count in the results above. Open each one on your chart and see if you would have taken it. The newest version is first.</p>
+  <div id="reviewSets"></div>
 </section>
 
 <footer id="foot">The bot runs on TradingView and sends each event here. This page only shows what it sends.</footer>
@@ -177,8 +178,10 @@ function sample() {
     ev.push({ ts: te.toISOString(), type: "entry", id, session: s, dir, entry: e, stop: st, target: tg, reason: why });
     ev.push({ ts: tx.toISOString(), type: "exit", id, exit: how === "target" ? tg : st, how });
   });
+  ev.push({ ts: t(1, 15.9).toISOString(), type: "skip", session: "am", dir: "long", entry: 21580.0, stop: 21561.5, target: 21622.0, reason: "Against the weekly direction" });
+  ev.sort((a, b) => a.ts.localeCompare(b.ts));
   ev.push({ ts: new Date(now - 90e3).toISOString(), type: "status", session: "asia", price: 21641.25,
-    bias: { daily: "bear", h1: "bear" },
+    bias: { weekly: "bear", daily: "bear", h1: "bear" },
     setup: { model: "asia", dir: "short", step: 1, note: "Price swept the Asia high. Waiting for a 5 minute candle to close back under it." },
     levels: [
       { n: "Previous day high", p: 21688.0 }, { n: "Asia high", p: 21661.75, gone: true },
@@ -203,6 +206,7 @@ function build(ev) {
   let status = null;
   for (const e of ev) {
     if (e.type === "status") status = e;
+    else if (e.type === "skip") trades.push({ ...e, t: new Date(e.ts), skipped: true });
     else if (e.type === "entry") { const t = { ...e, t: new Date(e.ts) }; open[e.id] = t; trades.push(t); }
     else if (e.type === "exit" && open[e.id]) {
       const t = open[e.id]; t.exit = +e.exit; t.how = e.how; t.tx = new Date(e.ts);
@@ -215,7 +219,7 @@ function build(ev) {
 }
 
 function today(trades, now) {
-  const k = dayKey(now), list = trades.filter(t => dayKey(t.t) === k);
+  const k = dayKey(now), list = trades.filter(t => !t.skipped && dayKey(t.t) === k);
   const closed = list.filter(t => t.pnl != null);
   const lossUsd = closed.filter(t => t.pnl < 0).reduce((a, t) => a - t.pnl, 0);
   const losses = closed.filter(t => t.pnl < 0).length;
@@ -249,7 +253,7 @@ function drawNow(st, live) {
   const sessName = st ? (SESS[st.session]?.name || "Market closed") : "No update yet";
   $("sess").textContent = st ? sessName + " · updated " + fmtT.format(new Date(st.ts)) : sessName;
   const su = st?.setup;
-  const steps = su?.model === "asia" ? ["Sweep", "5m close back", "Entry"] : ["Sweep", "5m break", "Entry gap", "Order placed"];
+  const steps = su?.model === "asia" ? ["Sweep", "5m close back", "Entry"] : ["Liquidity run", "15m displacement gap", "Entry gap", "Order placed"];
   if (st && st.session === "closed") { $("headline").textContent = "Market closed"; $("note").textContent = su?.note || "The bot is waiting for the next session."; $("steps").innerHTML = ""; }
   else if (!st) { $("headline").textContent = live ? "No message from the bot yet" : "Waiting for the bot"; $("note").textContent = ""; $("steps").innerHTML = ""; }
   else if (!su || su.step == null || su.step < 1) { $("headline").textContent = "Watching for a setup"; $("note").textContent = su?.note || ""; $("steps").innerHTML = steps.map(s => `<span>${esc(s)}</span>`).join(""); }
@@ -259,8 +263,10 @@ function drawNow(st, live) {
     $("steps").innerHTML = steps.map((s, i) => `<span class="${i < su.step ? "done" : i === su.step ? "now" : ""}">${esc(s)}</span>`).join("");
   }
   const b = st?.bias || {}, word = v => v === "bull" ? "Bullish" : v === "bear" ? "Bearish" : "Unclear", cls = v => v === "bull" ? "bull" : v === "bear" ? "bear" : "";
-  const ny = b.daily && b.daily === b.h1 ? (b.daily === "bull" ? "Longs only" : "Shorts only") : "No NY trades";
-  $("bias").innerHTML = [["Daily bias", word(b.daily), cls(b.daily)], ["1 hour bias", word(b.h1), cls(b.h1)], ["New York today", ny, ""]]
+  const wk = b.weekly === "bull" ? "Up" : b.weekly === "bear" ? "Down" : "No clear direction";
+  const ny = b.weekly === "bull" ? "Longs only" : b.weekly === "bear" ? "Shorts only" : "Both ways";
+  const dl = b.daily === "bull" ? "Discount" : b.daily === "bear" ? "Premium" : "Unclear";
+  $("bias").innerHTML = [["Weekly direction", wk, cls(b.weekly)], ["New York today", ny, ""], ["Daily, info only", dl, ""], ["1 hour, info only", word(b.h1), ""]]
     .map(([k, v, c]) => `<div class="chip"><small>${esc(k)}</small><b class="${c}">${esc(v)}</b></div>`).join("");
   drawLadder(st);
 }
@@ -294,6 +300,7 @@ function drawTrades(trades) {
   $("filters").innerHTML = f.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${FILTER === k}">${esc(n)}</button>`).join("");
   const rows = trades.filter(t => FILTER === "all" || t.session === FILTER).slice().reverse();
   $("trades").tBodies[0].innerHTML = rows.length ? rows.map(t => {
+    if (t.skipped) return `<tr class="skip"><td>${esc(fmtD.format(t.t))}<br><span class="sub">${esc(fmtT.format(t.t))}</span></td><td>${esc(SESS[t.session]?.name || t.session)}</td><td><b>${t.dir === "long" ? "Long" : "Short"}</b></td><td>${px(t.entry)}</td><td>${px(t.stop)}</td><td>${px(t.target)}</td><td></td><td><b>Skipped, against weekly</b><br><span class="sub">Not traded, not counted</span></td><td class="why">${esc(t.reason)}</td></tr>`;
     const res = t.pnl == null ? `<span class="sub">Open</span>` : `<b class="${t.pnl > 0 ? "bull" : "bear"}">${esc(signed(t.pnl))}</b><br><span class="sub">${esc((t.pts > 0 ? "+" : "") + t.pts.toFixed(2))} pts · ${esc((t.r > 0 ? "+" : "") + t.r.toFixed(1))}R${t.how ? " · " + esc(t.how) : ""}</span>`;
     return `<tr><td>${esc(fmtD.format(t.t))}<br><span class="sub">${esc(fmtT.format(t.t))}</span></td><td>${esc(SESS[t.session]?.name || t.session)}</td><td class="${t.dir === "long" ? "bull" : "bear"}"><b>${t.dir === "long" ? "Long" : "Short"}</b></td><td>${px(t.entry)}</td><td>${px(t.stop)}</td><td>${px(t.target)}</td><td>${px(t.exit)}</td><td>${res}</td><td class="why">${esc(t.reason)}</td></tr>`;
   }).join("") : `<tr><td colspan="9" class="sub">No trades yet.</td></tr>`;
@@ -345,32 +352,42 @@ async function refresh() {
 
 $("filters").addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (b) { FILTER = b.dataset.f; render(); } });
 const ro = new ResizeObserver(() => STATE && drawCurve(stats(build(STATE.ev).trades).curve)); ro.observe($("curve"));
-addEventListener("claude:export", e => { if (!STATE) return; e.detail.setRows("#trades", build(STATE.ev).trades.map(t => ({ When: t.t.toISOString(), Session: t.session, Side: t.dir, Entry: t.entry, Stop: t.stop, Target: t.target, Exit: t.exit ?? "", Result: t.pnl ?? "", Why: t.reason }))); });
+addEventListener("claude:export", e => { if (!STATE) return; e.detail.setRows("#trades", build(STATE.ev).trades.map(t => ({ When: t.t.toISOString(), Session: t.session, Side: t.dir, Entry: t.entry, Stop: t.stop, Target: t.target, Exit: t.exit ?? "", Result: t.skipped ? "Skipped, against weekly" : (t.pnl ?? ""), Why: t.reason }))); });
 
 // ── backtest trades to review (separate file, never mixed with live trades)
 const fmtRD = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
 const t12 = hm => { const [h, m] = String(hm || "").split(":").map(Number); if (isNaN(h)) return ""; return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+const REVIEW = [["ny-review-trades-v7.json", "Version 7 (Dec 20): weekly direction"], ["ny-review-trades.json", "Version 6 (Dec 19): daily bias"]];
+const tfName = { "1m": "1 minute chart", "5m": "5 minute chart", "15m": "15 minute chart" };
+function reviewSet(d, title) {
+  const rows = [];
+  for (const t of d.trades || []) {
+    const same = rows.find(x => x.date === t.date && x.time === t.time && x.entry === t.entry && x.dir === t.dir);
+    if (same) { same.tests.push(t.test); continue; }
+    rows.push({ ...t, tests: [t.test] });
+  }
+  rows.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  let sum = "";
+  if (d.results) sum = Object.entries(d.results).map(([k, v]) => `<li>${esc(tfName[k] || k)} (${esc(v.dates || "")}): ${esc(signed(+v.total || 0))} overall${v.ny_trades != null ? `, ${esc(v.ny_trades)} NY trade${v.ny_trades === 1 ? "" : "s"}` : ""}${v.ny_total != null ? ` (${esc(signed(+v.ny_total))})` : ""}${v.note ? `. ${esc(v.note)}` : ""}</li>`).join("");
+  else if (d.tests) sum = Object.entries(d.tests).map(([k, v]) => `<li>${esc(tfName[k] || k)}: ${esc(v)}</li>`).join("");
+  const body = rows.length ? rows.map(t => {
+    const day = fmtRD.format(new Date(t.date + "T12:00:00Z"));
+    const res = t.pnl == null ? "" : `<b class="${t.pnl > 0 ? "bull" : "bear"}">${esc(signed(t.pnl))}</b><br><span class="sub">${esc(t.how || "")}</span>`;
+    const stop = t.stop == null ? `<span class="sub">not recorded</span>` : esc(px(t.stop)) + (t.stop_points ? `<br><span class="sub">${esc(t.stop_points)} pts</span>` : "");
+    return `<tr><td>${esc(day)}<br><span class="sub">${esc(t12(t.time))} · ${esc(SESS[t.session]?.name || t.session)}</span></td><td>${esc(t.tests.join(", "))}</td><td class="${t.dir === "long" ? "bull" : "bear"}"><b>${t.dir === "long" ? "Long" : "Short"}</b></td><td>${esc(px(t.entry))}</td><td>${stop}</td><td>${esc(px(t.exit))}<br><span class="sub">${esc(t12(t.exit_time))}</span></td><td>${res}</td><td class="why">${esc(t.why)}${t.weekly ? `<br><span class="sub">Weekly: ${esc(t.weekly)}</span>` : ""}${t.fvg_tf ? `<br><span class="sub">Entry gap on ${esc(t.fvg_tf)}</span>` : ""}</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="sub">No NY trades in this version's tests.</td></tr>`;
+  const skipped = Array.isArray(d.skipped_against_weekly) ? (d.skipped_against_weekly.length ? `${d.skipped_against_weekly.length} setup${d.skipped_against_weekly.length === 1 ? " was" : "s were"} skipped against the weekly direction.` : (d.skipped_note || "No setups were skipped against the weekly direction.")) : "";
+  const notes = [skipped, ...(d.notes || []), "A trade that showed in two tests is listed once."].filter(Boolean);
+  return `<h3>${esc(title)}</h3>${sum ? `<ul class="sub">${sum}</ul>` : ""}<div class="scroll"><table class="stack"><thead><tr><th>When (Chicago)</th><th>Test</th><th>Side</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Result</th><th>Why the bot took it</th></tr></thead><tbody>${body}</tbody></table></div><ul class="sub">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`;
+}
 async function loadReview() {
-  try {
-    const r = await fetch("ny-review-trades.json", { cache: "no-store" });
-    if (!r.ok) return;
-    const d = await r.json();
-    const rows = [];
-    for (const t of d.trades || []) {
-      const same = rows.find(x => x.date === t.date && x.time === t.time && x.entry === t.entry && x.dir === t.dir);
-      if (same) { same.tests.push(t.test); continue; }
-      rows.push({ ...t, tests: [t.test] });
-    }
-    rows.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-    $("rtrades").tBodies[0].innerHTML = rows.map(t => {
-      const day = fmtRD.format(new Date(t.date + "T12:00:00Z"));
-      const res = t.pnl == null ? "" : `<b class="${t.pnl > 0 ? "bull" : "bear"}">${esc(signed(t.pnl))}</b><br><span class="sub">${esc(t.how || "")}</span>`;
-      const stop = t.stop == null ? `<span class="sub">not recorded</span>` : esc(px(t.stop)) + (t.stop_points ? `<br><span class="sub">${esc(t.stop_points)} pts</span>` : "");
-      return `<tr><td>${esc(day)}<br><span class="sub">${esc(t12(t.time))} · ${esc(SESS[t.session]?.name || t.session)}</span></td><td>${esc(t.tests.join(", "))}</td><td class="${t.dir === "long" ? "bull" : "bear"}"><b>${t.dir === "long" ? "Long" : "Short"}</b></td><td>${esc(px(t.entry))}</td><td>${stop}</td><td>${esc(px(t.exit))}<br><span class="sub">${esc(t12(t.exit_time))}</span></td><td>${res}</td><td class="why">${esc(t.why)}${t.fvg_tf ? `<br><span class="sub">Entry gap on ${esc(t.fvg_tf)}</span>` : ""}</td></tr>`;
-    }).join("");
-    $("reviewNotes").innerHTML = [`Tests: ${Object.entries(d.tests || {}).map(([k, v]) => k + " chart " + v).join("; ")}.`, ...(d.notes || []), "A trade that showed in two tests is listed once."].map(n => `<li>${esc(n)}</li>`).join("");
-    $("review").hidden = false;
-  } catch (e) { /* no review file: keep the section hidden */ }
+  let html = "";
+  for (const [file, title] of REVIEW) {
+    try { const r = await fetch(file, { cache: "no-store" }); if (r.ok) html += reviewSet(await r.json(), title); } catch (e) { /* skip a missing file */ }
+  }
+  if (!html) return;
+  $("reviewSets").innerHTML = html;
+  $("review").hidden = false;
 }
 loadReview();
 refresh();
